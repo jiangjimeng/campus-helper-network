@@ -1,0 +1,37 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Campus Helper Network: an open agentic website with scam checker, study planner and campus guide agents running in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎓</text></svg>">
+<title>Campus Helper Network — an open agentic website</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0b1220;color:#e8eef7;margin:0;padding:24px;max-width:880px;margin-inline:auto}
+h1{font-size:28px} .sub{color:#9fb3c8} .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:18px 0}
+.card{background:#131e33;border:1px solid #24365a;border-radius:12px;padding:14px}.card b{color:#7dd3fc}
+.chip{display:inline-block;background:#1e2c47;border-radius:20px;padding:2px 10px;margin:2px;font-size:12px}
+textarea{width:100%;box-sizing:border-box;background:#0f1930;color:#e8eef7;border:1px solid #2b4066;border-radius:10px;padding:12px;font-size:15px}
+button{background:#2563eb;color:#fff;border:0;border-radius:10px;padding:10px 22px;font-size:15px;cursor:pointer;margin-top:8px}
+pre{background:#0f1930;border:1px solid #24365a;border-radius:12px;padding:14px;white-space:pre-wrap;min-height:60px}
+.ex{color:#93c5fd;cursor:pointer;text-decoration:underline;margin-right:14px;font-size:14px}
+</style></head><body>
+<h1>🎓 Campus Helper Network</h1>
+<p class="sub">An open agentic website: the agent network is declared in <a style="color:#7dd3fc" href="agent-manifest.json">agent-manifest.json</a> + <a style="color:#7dd3fc" href="campus_helper.network.json">campus_helper.network.json</a> (also <a style="color:#7dd3fc" href="network.json">network.json</a>),
+the browser runtime in <code>runtime.js</code> routes your message to a specialist agent. Everything runs locally — no paid API, no data leaves this page.</p>
+<div class="cards" id="cards">Loading agents from network.json…</div>
+<p>
+<span class="ex" onclick="fill(this)">Pay a 200 deposit first, daily pay 500, add my WeChat — is this job real?</span>
+<span class="ex" onclick="fill(this)">Plan my study: math, English, circuits in 5 days</span>
+<span class="ex" onclick="fill(this)">Where can I print my internship forms?</span></p>
+<textarea id="m" rows="3" placeholder="Ask something… / 输入问题，中文也可以"></textarea>
+<button onclick="ask()">Ask the network</button>
+<pre id="out">Agent reply will appear here.</pre>
+<script src="runtime.js"></script><script>
+fetch('network.json').then(r=>r.json()).then(net=>{
+ document.getElementById('cards').innerHTML=net.agents.map(a=>
+  `<div class="card"><b>${a.name}</b><p>${a.description}</p>${a.capabilities.map(c=>`<span class="chip">${c}</span>`).join('')}</div>`).join('');
+}).catch(e=>document.getElementById('cards').textContent='Could not load network.json (open via a local server or GitHub Pages): '+e);
+function fill(el){document.getElementById('m').value=el.textContent;ask();}
+async function ask(){const out=document.getElementById('out');out.textContent='Routing…';
+ try{const r=await AgenticRuntime.runAgent(document.getElementById('m').value);
+ out.textContent='🤖 '+r.agent+' ('+r.agentId+')\n\n'+r.reply;}
+ catch(e){out.textContent='Error: '+e.message+' — serve this folder over http(s), file:// blocks fetch.';}}
+</script></body></html>
