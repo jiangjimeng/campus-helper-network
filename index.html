@@ -14,9 +14,9 @@ pre{background:#0f1930;border:1px solid #24365a;border-radius:12px;padding:14px;
 .ex{color:#93c5fd;cursor:pointer;text-decoration:underline;margin-right:14px;font-size:14px}
 </style></head><body>
 <h1>🎓 Campus Helper Network</h1>
-<p class="sub">An open agentic website: the agent network is declared in <a style="color:#7dd3fc" href="agent-manifest.json">agent-manifest.json</a> + <a style="color:#7dd3fc" href="campus_helper.network.json">campus_helper.network.json</a> (also <a style="color:#7dd3fc" href="network.json">network.json</a>),
-the browser runtime in <code>runtime.js</code> routes your message to a specialist agent. Everything runs locally — no paid API, no data leaves this page.</p>
-<div class="cards" id="cards">Loading agents from network.json…</div>
+<p class="sub">An open agentic website: the agent network is declared in <code>agent-manifest.json</code> + <code>campus_helper.network.json</code> in the repo (this page embeds the same network definition so it also works as a single file),
+and the browser runtime routes your message to a specialist agent. Everything runs locally — no paid API, no data leaves this page.</p>
+<div class="cards" id="cards">Loading agents…</div>
 <p>
 <span class="ex" onclick="fill(this)">Pay a 200 deposit first, daily pay 500, add my WeChat — is this job real?</span>
 <span class="ex" onclick="fill(this)">Plan my study: math, English, circuits in 5 days</span>
@@ -24,14 +24,151 @@ the browser runtime in <code>runtime.js</code> routes your message to a speciali
 <textarea id="m" rows="3" placeholder="Ask something… / 输入问题，中文也可以"></textarea>
 <button onclick="ask()">Ask the network</button>
 <pre id="out">Agent reply will appear here.</pre>
-<script src="runtime.js"></script><script>
-fetch('network.json').then(r=>r.json()).then(net=>{
+<script>
+// Campus Helper Network — browser runtime (Open Agentic Web Challenge).
+// Embedded network definition (mirrors network.json in the repo); routes a message to a specialist agent, runs it locally.
+// Deterministic rule engines: no paid API, no data leaves the page.
+// Also loadable in Node for tests (module.exports guard at the bottom).
+(function (global) {
+  "use strict";
+  var SCAM_RULES = [
+    { id: "advance-fee", points: 30, re: /deposit|advance fee|pay first|押金|保证金|先交|先付|垫付/i,
+      label: "Advance fee / deposit requested before any work" },
+    { id: "task-scam", points: 30, re: /刷单|返利|点赞赚钱|做任务赚钱|like.*earn|task.*commission/i,
+      label: "Paid-task / rebate pattern (classic task scam)" },
+    { id: "off-platform", points: 20, re: /wechat|whatsapp|telegram|加微信|私聊|加\s*q{1,2}|off.platform/i,
+      label: "Pushes you off the platform to a private chat" },
+    { id: "urgency", points: 15, re: /urgent|today only|limited spots|名额有限|仅限今天|马上|立刻报名/i,
+      label: "Artificial urgency / limited spots" },
+    { id: "too-good", points: 20, re: /daily pay|easy money|日结.*\d{3,}|月入过万|轻松.*赚钱|no experience.*high pay/i,
+      label: "Pay far above market for little work" },
+    { id: "credentials", points: 30, re: /verification code|password|bank card|验证码|银行卡|身份证照片|人脸/i,
+      label: "Asks for codes, passwords, bank card or ID photos" },
+    { id: "impersonation", points: 15, re: /official|客服|官方|学校通知|老师让我/i,
+      label: "Claims official / school / support identity — verify independently" }
+  ];
+  function scamCheck(msg) {
+    var hits = SCAM_RULES.filter(function (r) { return r.re.test(msg); });
+    var score = Math.min(100, hits.reduce(function (s, r) { return s + r.points; }, 0));
+    var level = score >= 60 ? "HIGH RISK — do not pay, do not send codes or ID"
+      : score >= 30 ? "SUSPICIOUS — verify before replying further"
+      : score > 0 ? "LOW–MEDIUM — some flags, still verify"
+      : "No known scam patterns matched — still verify the employer independently";
+    var lines = ["Risk score: " + score + "/100 — " + level, ""];
+    if (hits.length) { lines.push("Flags found:"); hits.forEach(function (h) { lines.push("• " + h.label + " (+" + h.points + ")"); }); }
+    lines.push("", "Verify first: (1) search the company name + 诈骗/scam, (2) ask for business license + written pay date, (3) never pay to get a job, (4) meet at the real workplace.");
+    return { score: score, flags: hits.map(function (h) { return h.id; }), reply: lines.join("\n") };
+  }
+  function studyPlan(msg) {
+    var daysM = msg.match(/(\d+)\s*(days?|天)/i); var days = daysM ? Math.max(1, Math.min(30, +daysM[1])) : 5;
+    var body = msg.replace(/.*?(?:study|复习|计划|exam|考试)(?:\s*(?:study|复习|计划|exam|考试))*\s*[:：]?\s*/i, "").replace(/in \d+ days?/i, "").replace(/\d+\s*天/g, "");
+    var sep = /[\u4e00-\u9fff]/.test(body) ? /[,，、\/]|\band\b|\s+/ : /[,，、\/]|\band\b|\s{2,}/;
+    var subjects = body.split(sep).map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length > 1 && s.length < 30; });
+    if (!subjects.length) subjects = ["Subject A", "Subject B"];
+    var lines = ["Revision plan — " + subjects.join(", ") + " over " + days + " day(s):"];
+    for (var d = 1; d <= days; d++) {
+      var today = subjects.filter(function (_, i) { return (i + d) % 2 === 0 || subjects.length === 1; });
+      if (!today.length) today = [subjects[(d - 1) % subjects.length]];
+      lines.push("Day " + d + ": " + today.map(function (s) { return s + " (90m learn + 30m past-paper)"; }).join("; ")
+        + (d > 1 ? " + 20m spaced review of Day " + (d - 1) : ""));
+    }
+    lines.push("Last evening: light review only, sleep early. Quiz prompt: ask me to quiz you on any subject above.");
+    return { days: days, subjects: subjects, reply: lines.join("\n") };
+  }
+  var FAQ = [
+    { re: /print|打印/i, a: "Printing: library 1F self-service printers and the print shop by the east gate both take PDF from phone. Internship forms: print two copies, school seal copy stays with you." },
+    { re: /library|图书馆/i, a: "Library: typically 08:00–22:00 in term; check the notice board in exam weeks for extended hours. (Demo FAQ — replace with your campus data.)" },
+    { re: /lost|丢|失物/i, a: "Lost & found: check the security office at the main gate and the student-affairs notice board; post the item + place + time, never your full ID number." },
+    { re: /internship|实习/i, a: "Internship paperwork: agreement (tripartite), attendance sheet, and final report. Confirm the company stamp and your advisor's signature before you start." }
+  ];
+  function campusGuide(msg) {
+    for (var i = 0; i < FAQ.length; i++) if (FAQ[i].re.test(msg)) return { reply: FAQ[i].a };
+    return { reply: "I don't have that in my campus FAQ yet. Try asking about printing, library hours, lost & found, or internship paperwork — or tell me the office name and I'll help you draft the question." };
+  }
+  function route(msg) {
+    if (/scam|fraud|deposit|刷单|押金|返利|验证码|兼职.*(交|付)|job post|可疑/i.test(msg)) return "scam-checker";
+    if (/study|exam|plan|复习|考试|计划/i.test(msg)) return "study-planner";
+    return "campus-guide";
+  }
+  var ENGINES = { "scam-checker": scamCheck, "study-planner": studyPlan, "campus-guide": campusGuide };
+  function runAgentSync(msg, network) {
+    var id = route(msg || "");
+    var agent = (network && network.agents || []).filter(function (a) { return a.id === id; })[0]
+      || { id: id, name: id };
+    var out = ENGINES[id](msg || "");
+    return { agentId: id, agent: agent.name, reply: out.reply, detail: out };
+  }
+  var api = { route: route, runAgentSync: runAgentSync, scamCheck: scamCheck, studyPlan: studyPlan };
+  global.AgenticRuntime = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
+
+const NETWORK={
+  "name": "Campus Helper Network",
+  "version": "1.0.0",
+  "description": "An open agentic website where three specialist agents help students check scam messages, plan study, and navigate campus services. Deterministic rule engines, no paid API, everything runs in the browser.",
+  "runtime": {
+    "type": "browser",
+    "entry": "runtime.js",
+    "global": "AgenticRuntime",
+    "methods": [
+      "route",
+      "runAgentSync"
+    ]
+  },
+  "agents": [
+    {
+      "id": "scam-checker",
+      "name": "Scam Checker",
+      "description": "Scores a suspicious message or job post for advance-fee, off-platform payment, urgency, impersonation and credential-harvesting patterns (EN/ZH), and lists what to verify before replying.",
+      "capabilities": [
+        "analyze-message",
+        "explain-risk",
+        "verification-checklist"
+      ],
+      "examples": [
+        "Pay a 200 yuan deposit first, daily pay, add my WeChat",
+        "先交押金刷单返利，加微信私聊"
+      ]
+    },
+    {
+      "id": "study-planner",
+      "name": "Study Planner",
+      "description": "Turns subjects + days left into a day-by-day revision plan with spaced review slots.",
+      "capabilities": [
+        "make-plan",
+        "quiz-prompt"
+      ],
+      "examples": [
+        "Plan my study: math, English, circuits in 5 days",
+        "复习计划：高数 英语 3天"
+      ]
+    },
+    {
+      "id": "campus-guide",
+      "name": "Campus Guide",
+      "description": "Answers campus-service FAQs (library, printing, lost and found, internship paperwork) and routes unknown questions to the right office.",
+      "capabilities": [
+        "answer-faq",
+        "route-question"
+      ],
+      "examples": [
+        "Where can I print my internship forms?",
+        "图书馆几点关门？"
+      ]
+    }
+  ]
+}
+;
+</script><script>
+Promise.resolve(NETWORK).then(net=>{
  document.getElementById('cards').innerHTML=net.agents.map(a=>
   `<div class="card"><b>${a.name}</b><p>${a.description}</p>${a.capabilities.map(c=>`<span class="chip">${c}</span>`).join('')}</div>`).join('');
-}).catch(e=>document.getElementById('cards').textContent='Could not load network.json (open via a local server or GitHub Pages): '+e);
+}).catch(e=>document.getElementById('cards').textContent='Could not render agents: '+e);
 function fill(el){document.getElementById('m').value=el.textContent;ask();}
 async function ask(){const out=document.getElementById('out');out.textContent='Routing…';
- try{const r=await AgenticRuntime.runAgent(document.getElementById('m').value);
+ try{const r=AgenticRuntime.runAgentSync(document.getElementById('m').value, NETWORK);
  out.textContent='🤖 '+r.agent+' ('+r.agentId+')\n\n'+r.reply;}
- catch(e){out.textContent='Error: '+e.message+' — serve this folder over http(s), file:// blocks fetch.';}}
+ catch(e){out.textContent='Error: '+e.message;}}
 </script></body></html>
